@@ -1,0 +1,617 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=yes">
+    <title>气候责任不平等 | 历史碳排放交互看板</title>
+
+    <!-- Vega 生态库 & D3 -->
+    <script src="https://cdn.jsdelivr.net/npm/vega@5"></script>
+    <script src="https://cdn.jsdelivr.net/npm/vega-lite@5"></script>
+    <script src="https://cdn.jsdelivr.net/npm/vega-embed@6"></script>
+    <script src="https://d3js.org/d3.v7.min.js"></script>
+    <!-- Markdown 渲染库 -->
+    <script src="https://cdn.jsdelivr.net/npm/marked/marked.min.js"></script>
+
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            font-family: 'Inter', system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', sans-serif;
+            background: linear-gradient(145deg, #f6f9fc 0%, #eef2f5 100%);
+            margin: 0;
+            padding: 2rem 1.5rem;
+            color: #1a2c3e;
+        }
+
+        .dashboard-container {
+            max-width: 1300px;
+            margin: 0 auto;
+        }
+
+        /* 头部区域 */
+        .hero {
+            text-align: center;
+            margin-bottom: 2.5rem;
+            position: relative;
+        }
+
+        h1 {
+            font-size: 2.6rem;
+            font-weight: 700;
+            background: linear-gradient(135deg, #1A3C34, #2A6B4E);
+            background-clip: text;
+            -webkit-background-clip: text;
+            color: transparent;
+            letter-spacing: -0.3px;
+            margin-bottom: 0.5rem;
+            display: inline-block;
+        }
+
+        .subtitle {
+            font-size: 1.2rem;
+            color: #4a627a;
+            font-weight: 450;
+            border-bottom: 2px solid rgba(42, 107, 78, 0.25);
+            display: inline-block;
+            padding-bottom: 6px;
+            margin-top: 6px;
+        }
+
+        .badge {
+            background: #eef2e8;
+            border-radius: 100px;
+            padding: 0.2rem 0.7rem;
+            font-size: 0.7rem;
+            font-weight: 500;
+            color: #2a6b4e;
+            display: inline-block;
+            margin-left: 10px;
+            vertical-align: middle;
+        }
+
+        /* 洞察卡片 */
+        .insight-card {
+            background: #ffffffdd;
+            backdrop-filter: blur(4px);
+            background: linear-gradient(120deg, rgba(255, 255, 240, 0.9), rgba(248, 250, 252, 0.95));
+            border-radius: 36px;
+            padding: 1rem 2rem;
+            margin-bottom: 2.2rem;
+            text-align: center;
+            box-shadow: 0 12px 28px -12px rgba(0, 32, 64, 0.12);
+            border: 1px solid rgba(70, 130, 110, 0.2);
+        }
+
+        #insight {
+            font-size: 1.45rem;
+            font-weight: 550;
+            color: #1e4a3b;
+            letter-spacing: -0.2px;
+            background: rgba(42, 107, 78, 0.08);
+            display: inline-block;
+            padding: 0.6rem 1.8rem;
+            border-radius: 60px;
+        }
+
+        /* 图表卡片样式 */
+        .chart-card {
+            background: rgba(255, 255, 255, 0.96);
+            backdrop-filter: blur(0px);
+            border-radius: 32px;
+            box-shadow: 0 20px 35px -12px rgba(0, 0, 0, 0.12), 0 1px 2px rgba(0, 0, 0, 0.02);
+            margin-bottom: 2.5rem;
+            padding: 1.5rem 1.2rem 1.2rem 1.2rem;
+            transition: transform 0.2s, box-shadow 0.2s;
+            border: 1px solid rgba(180, 200, 190, 0.4);
+        }
+
+        .chart-card:hover {
+            box-shadow: 0 24px 42px -14px rgba(0, 32, 32, 0.18);
+        }
+
+        .chart-header {
+            display: flex;
+            align-items: baseline;
+            justify-content: space-between;
+            flex-wrap: wrap;
+            margin-bottom: 0.75rem;
+            padding: 0 0.5rem 0 0.5rem;
+            border-left: 5px solid #2a6b4e;
+            padding-left: 1rem;
+        }
+
+        .chart-title {
+            font-size: 1.55rem;
+            font-weight: 650;
+            color: #1f3b34;
+            letter-spacing: -0.2px;
+        }
+
+        .chart-subnote {
+            font-size: 0.85rem;
+            color: #5f7f6e;
+            background: #eef3f0;
+            padding: 0.2rem 0.8rem;
+            border-radius: 40px;
+        }
+
+        .chart-wrapper {
+            overflow-x: auto;
+            overflow-y: visible;
+            width: 100%;
+            display: flex;
+            justify-content: center;
+            border-radius: 24px;
+        }
+
+        /* 隐藏折线图中冗余的年份滑块（不影响逻辑） */
+        #chart1 .vega-bind {
+            display: none !important;
+        }
+
+        /* 滑块美化 */
+        .vega-bind {
+            background: transparent;
+            margin-top: 0.8rem;
+            margin-bottom: 0.2rem;
+            font-weight: 500;
+            color: #2c5a4a;
+        }
+
+        .vega-bind label {
+            font-weight: 550;
+            color: #1c463a;
+        }
+
+        input[type="range"] {
+            -webkit-appearance: none;
+            width: 260px;
+            height: 5px;
+            background: #cbdcd6;
+            border-radius: 5px;
+            outline: none;
+            margin: 0 12px;
+        }
+
+        input[type="range"]::-webkit-slider-thumb {
+            -webkit-appearance: none;
+            width: 18px;
+            height: 18px;
+            border-radius: 50%;
+            background: #2a6b4e;
+            cursor: pointer;
+            box-shadow: 0 2px 6px rgba(0, 0, 0, 0.2);
+            border: 2px solid white;
+        }
+
+        input[type="range"]::-webkit-slider-thumb:hover {
+            transform: scale(1.2);
+            background: #1e5a41;
+        }
+
+        .chart-wrapper::-webkit-scrollbar {
+            height: 6px;
+            background: #e2e8f0;
+            border-radius: 10px;
+        }
+
+        .chart-wrapper::-webkit-scrollbar-thumb {
+            background: #9bbfae;
+            border-radius: 10px;
+        }
+
+        /* 新增文档卡片区域 */
+        .docs-card {
+            background: rgba(255, 255, 255, 0.96);
+            border-radius: 32px;
+            box-shadow: 0 20px 35px -12px rgba(0, 0, 0, 0.12);
+            margin-top: 1rem;
+            margin-bottom: 2rem;
+            border: 1px solid rgba(180, 200, 190, 0.4);
+            transition: all 0.2s;
+        }
+
+        .docs-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            padding: 1.2rem 2rem;
+            cursor: pointer;
+            user-select: none;
+            background: rgba(42, 107, 78, 0.02);
+            border-radius: 32px 32px 0 0;
+            border-bottom: 1px solid #e2ede6;
+        }
+
+        .docs-header h2 {
+            font-size: 1.5rem;
+            font-weight: 650;
+            color: #1f3b34;
+            margin: 0;
+            letter-spacing: -0.2px;
+        }
+
+        .toggle-icon {
+            font-size: 1.6rem;
+            font-weight: 400;
+            color: #2a6b4e;
+            transition: transform 0.2s ease;
+        }
+
+        .docs-content {
+            padding: 2rem 2rem 2rem 2rem;
+            max-height: 70vh;
+            overflow-y: auto;
+            line-height: 1.55;
+            color: #2c3e3a;
+            transition: all 0.25s ease;
+        }
+
+        .docs-content.hidden {
+            display: none;
+        }
+
+        /* Markdown 样式优化 */
+        .docs-content h1 {
+            font-size: 1.9rem;
+            color: #1f4e3f;
+            background: none;
+            -webkit-background-clip: unset;
+            background-clip: unset;
+            color: #1f4e3f;
+            margin: 0.8rem 0 0.5rem;
+            border-left: 4px solid #2a6b4e;
+            padding-left: 1rem;
+        }
+
+        .docs-content h2 {
+            font-size: 1.5rem;
+            margin: 1.2rem 0 0.6rem;
+            color: #2a5e4c;
+            border-bottom: 1px solid #cde0d8;
+            padding-bottom: 0.3rem;
+        }
+
+        .docs-content h3 {
+            font-size: 1.25rem;
+            margin: 1rem 0 0.4rem;
+            color: #2f6b58;
+        }
+
+        .docs-content p {
+            margin-bottom: 1rem;
+            font-size: 1rem;
+        }
+
+        .docs-content ul,
+        .docs-content ol {
+            margin: 0.5rem 0 1rem 1.8rem;
+        }
+
+        .docs-content li {
+            margin: 0.3rem 0;
+        }
+
+        .docs-content code {
+            background: #eff3f0;
+            padding: 0.2rem 0.4rem;
+            border-radius: 8px;
+            font-family: 'SF Mono', monospace;
+            font-size: 0.9rem;
+        }
+
+        .docs-content pre {
+            background: #1e2b26;
+            color: #e6f7ef;
+            padding: 1rem;
+            border-radius: 16px;
+            overflow-x: auto;
+        }
+
+        .docs-content a {
+            color: #2a6b4e;
+            text-decoration: none;
+            border-bottom: 1px dotted;
+        }
+
+        .docs-content a:hover {
+            color: #145c43;
+        }
+
+        .footer-note {
+            text-align: center;
+            margin-top: 1.5rem;
+            font-size: 0.8rem;
+            color: #6f8f82;
+            border-top: 1px solid #cde0d8;
+            padding-top: 1.5rem;
+            font-weight: 450;
+        }
+
+        @media (max-width: 780px) {
+            body {
+                padding: 1rem;
+            }
+
+            h1 {
+                font-size: 1.9rem;
+            }
+
+            .chart-title {
+                font-size: 1.25rem;
+            }
+
+            #insight {
+                font-size: 1.1rem;
+                padding: 0.4rem 1rem;
+            }
+
+            .docs-header h2 {
+                font-size: 1.2rem;
+            }
+
+            .docs-content {
+                padding: 1rem;
+            }
+        }
+    </style>
+</head>
+
+<body>
+    <div class="dashboard-container">
+        <!-- 头部 -->
+        <div class="hero">
+            <h1>🌍 气候责任不平等 <span class="badge">历史 vs 当代</span></h1>
+            <div class="subtitle">谁在历史长河中贡献了最多的碳排放？ 滑动年份洞察年度结构</div>
+        </div>
+
+        <!-- 动态洞察卡片 -->
+        <div class="insight-card">
+            <div id="insight">⏳ 加载数据中...</div>
+        </div>
+
+        <!-- 图表1：累计排放折线图 -->
+        <div class="chart-card">
+            <div class="chart-header">
+                <span class="chart-title">📈 历史累计CO₂排放 · 大国轨迹</span>
+                <span class="chart-subnote">1750年–2024年 | 累计值反映长期气候责任</span>
+            </div>
+            <div class="chart-wrapper">
+                <div id="chart1"></div>
+            </div>
+            <div style="font-size: 0.75rem; color: #6c8f7e; text-align: right; margin-top: 6px; padding-right: 10px;">
+                💡 点击图例中的国家可高亮对比
+            </div>
+        </div>
+
+        <!-- 图表2：年度占比柱状图 -->
+        <div class="chart-card">
+            <div class="chart-header">
+                <span class="chart-title">📊 年度排放占比 · 动态结构</span>
+                <span class="chart-subnote">拖动下方滑块，观察各国某年贡献份额</span>
+            </div>
+            <div class="chart-wrapper">
+                <div id="chart2"></div>
+            </div>
+            <div style="font-size: 0.75rem; color: #6c8f7e; text-align: right; margin-top: 6px; padding-right: 10px;">
+                🌐 百分比基于所选10个主要排放国当年总排放量计算
+            </div>
+        </div>
+
+        <!-- ========= 新增：项目说明文档区域（README.md 完整嵌入） ========= -->
+        <div class="docs-card" id="docsCard">
+            <div class="docs-header" id="docsToggle">
+                <h2>📘 项目报告 & 设计文档 · 气候责任不平等</h2>
+                <span class="toggle-icon" id="toggleIcon">▼</span>
+            </div>
+            <div class="docs-content" id="docsContent">
+                <div style="text-align: center; padding: 2rem;">📄 加载说明文档中...</div>
+            </div>
+        </div>
+
+        <div class="footer-note">
+            数据源：Our World in Data · 全球碳计划 | 累计排放与年度排放展示气候责任不平等演变
+        </div>
+    </div>
+
+    <script>
+        // ================= 原始图表逻辑 (完全保留) =================
+        const baseData = { "url": "data.csv" };
+
+        const params = [
+            {
+                "name": "yearSlider",
+                "value": 2000,
+                "bind": {
+                    "input": "range",
+                    "min": 1850,
+                    "max": 2023,
+                    "step": 1
+                }
+            },
+            {
+                "name": "selectCountry",
+                "select": { "type": "point", "fields": ["Entity"] }
+            }
+        ];
+
+        const transform = [
+            {
+                "filter": {
+                    "field": "Entity",
+                    "oneOf": [
+                        "United States", "China", "India", "Russia",
+                        "Japan", "Germany", "United Kingdom",
+                        "Canada", "Brazil", "France"
+                    ]
+                }
+            }
+        ];
+
+        // 折线图 (累计排放)
+        const chart1 = {
+            "$schema": "https://vega.github.io/schema/vega-lite/v5.json",
+            "width": 1000,
+            "height": 450,
+            "data": baseData,
+            "params": params,
+            "transform": transform,
+            "mark": { "type": "line", "strokeWidth": 3 },
+            "encoding": {
+                "x": { "field": "Year", "type": "quantitative", "title": "Year" },
+                "y": { "field": "Cumulative CO2 emissions", "type": "quantitative", "title": "Cumulative CO₂ Emissions" },
+                "color": { "field": "Entity" },
+                "opacity": { "condition": { "param": "selectCountry", "value": 1 }, "value": 0.7 },
+                "tooltip": [
+                    { "field": "Entity" },
+                    { "field": "Year" },
+                    { "field": "Cumulative CO2 emissions" }
+                ]
+            },
+            "config": {
+                "axis": { "labelFontSize": 16, "titleFontSize": 18 },
+                "legend": { "labelFontSize": 16, "titleFontSize": 18 }
+            }
+        };
+
+        // 柱状图 (年度占比)
+        const chart2 = {
+            "$schema": "https://vega.github.io/schema/vega-lite/v5.json",
+            "width": 1000,
+            "height": 350,
+            "data": baseData,
+            "params": params,
+            "transform": [
+                ...transform,
+                { "filter": "datum.Year == yearSlider" },
+                { "joinaggregate": [{ "op": "sum", "field": "Annual CO2 emissions", "as": "total" }] },
+                { "calculate": "datum['Annual CO2 emissions'] / datum.total * 100", "as": "share" }
+            ],
+            "mark": { "type": "bar", "cornerRadiusTopLeft": 6, "cornerRadiusTopRight": 6 },
+            "encoding": {
+                "x": { "field": "Entity", "type": "nominal", "sort": "-y", "axis": { "labelAngle": -25 } },
+                "y": { "field": "share", "type": "quantitative", "title": "Share of Global Emissions (%)" },
+                "color": { "condition": { "param": "selectCountry", "field": "Entity" }, "value": "#bbb" },
+                "tooltip": [{ "field": "Entity" }, { "field": "share", "title": "Share (%)" }]
+            },
+            "config": { "axis": { "labelFontSize": 16, "titleFontSize": 18 } }
+        };
+
+        // 渲染图表1
+        vegaEmbed('#chart1', chart1, { actions: false }).catch(console.warn);
+        // 渲染图表2 并绑定滑块监听
+        vegaEmbed('#chart2', chart2, { actions: false }).then(res => {
+            const view = res.view;
+            view.addSignalListener('yearSlider', (name, value) => {
+                updateInsight(value);
+            });
+            updateInsight(2000);
+        }).catch(err => console.error("图表2渲染错误", err));
+
+        // 动态结论函数（完全保留原始逻辑，仅优化文字）
+        async function updateInsight(year) {
+            try {
+                const data = await d3.csv("data.csv");
+                const targetCountries = new Set([
+                    "United States", "China", "India", "Russia",
+                    "Japan", "Germany", "United Kingdom",
+                    "Canada", "Brazil", "France"
+                ]);
+                const filtered = data.filter(d => +d.Year === year && targetCountries.has(d.Entity));
+                filtered.forEach(d => { d.value = +d["Annual CO2 emissions"]; });
+                if (filtered.length === 0) {
+                    document.getElementById("insight").innerHTML = `📅 ${year}年 · 所选国家暂无排放数据`;
+                    return;
+                }
+                const total = filtered.reduce((sum, d) => sum + d.value, 0);
+                if (total === 0) {
+                    document.getElementById("insight").innerHTML = `📅 ${year}年 · 数据汇总为空`;
+                    return;
+                }
+                const maxCountry = filtered.reduce((a, b) => a.value > b.value ? a : b);
+                const share = (maxCountry.value / total * 100).toFixed(1);
+                document.getElementById("insight").innerHTML = `📅 ${year}年 · <strong>${maxCountry.Entity}</strong> 年度排放占比最高，约占所选主要国家的 <strong style="background:#2a6b4e20; padding:2px 8px; border-radius:40px;">${share}%</strong>  🌍`;
+            } catch (error) {
+                console.error("读取数据失败", error);
+                document.getElementById("insight").innerHTML = "⚠️ 数据加载异常，请刷新页面重试";
+            }
+        }
+
+        // ================= 加载 README.md 并渲染至文档区域 =================
+        async function loadReadmeAndRender() {
+            const contentDiv = document.getElementById('docsContent');
+            try {
+                const response = await fetch('README.md');
+                if (!response.ok) {
+                    throw new Error(`HTTP ${response.status}`);
+                }
+                const markdownText = await response.text();
+                // 使用 marked 解析 markdown
+                if (typeof marked !== 'undefined') {
+                    // 配置 marked 选项
+                    marked.setOptions({
+                        breaks: true,
+                        gfm: true,
+                        headerIds: false,
+                        mangle: false
+                    });
+                    const htmlContent = marked.parse(markdownText);
+                    contentDiv.innerHTML = htmlContent;
+                } else {
+                    contentDiv.innerHTML = '<div style="color: #b00020;">⚠️ Markdown 解析库未加载，请检查网络后刷新。</div>';
+                }
+            } catch (err) {
+                console.warn('读取 README.md 失败', err);
+                contentDiv.innerHTML = `
+                <div style="background: #fff3e0; border-radius: 20px; padding: 1.5rem; margin: 1rem 0;">
+                    <p style="font-weight: 600;">📄 未能自动加载 README.md 文件。</p>
+                    <p>请确保 “README.md” 与网页在同一目录下。或者手动查看项目说明：</p>
+                    <hr style="margin: 1rem 0;">
+                    <h2>🌍 气候责任不平等交互式可视化</h2>
+                    <p><strong>研究问题：</strong>不同国家在历史碳排放中的贡献分布及责任不平等演变。</p>
+                    <p><strong>设计：</strong>双视图联动（累计排放折线图 + 年度占比柱状图），支持时间滑块、点击高亮等交互。</p>
+                    <p><strong>数据来源：</strong>Our World in Data (全球碳排放数据)。</p>
+                    <p><strong>主要发现：</strong>发达国家（如美国）历史累计排放长期领先，近年来中国等新兴经济体占比快速上升。</p>
+                    <p><em>完整文档请参见项目 README.md 文件。</em></p>
+                </div>
+            `;
+            }
+        }
+
+        // 折叠/展开功能
+        function setupDocsToggle() {
+            const toggleBtn = document.getElementById('docsToggle');
+            const contentDiv = document.getElementById('docsContent');
+            const iconSpan = document.getElementById('toggleIcon');
+            if (!toggleBtn || !contentDiv) return;
+            let isExpanded = true;
+            toggleBtn.addEventListener('click', () => {
+                if (isExpanded) {
+                    contentDiv.classList.add('hidden');
+                    iconSpan.innerHTML = '▶';
+                    iconSpan.style.transform = 'rotate(0deg)';
+                } else {
+                    contentDiv.classList.remove('hidden');
+                    iconSpan.innerHTML = '▼';
+                    iconSpan.style.transform = 'rotate(0deg)';
+                }
+                isExpanded = !isExpanded;
+            });
+        }
+
+        // 启动文档加载与折叠事件
+        loadReadmeAndRender().then(() => {
+            setupDocsToggle();
+        }).catch(() => {
+            setupDocsToggle(); // 仍然启用折叠，即便内容已备胎
+        });
+    </script>
+</body>
+
+</html>
